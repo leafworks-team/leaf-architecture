@@ -20,23 +20,27 @@ Flutter 프로젝트에서 공통으로 사용할 수 있는 아키텍처 기반
 
 ## 설치
 
-### Git dependency
+패키지가 레포 루트에 있으므로 `path:`는 필요 없습니다. 공개 저장소라 토큰이나 SSH 키도 필요하지 않습니다.
 
 ```yaml
 dependencies:
   leaf_architecture:
     git:
-      url: https://github.com/Im-Tae/leaf-flutter-architecture.git
-      path: packages/leaf_architecture
+      url: https://github.com/Im-Tae/leaf_architecture.git
+      ref: main
 ```
 
-### Path dependency (모노레포)
+`ref`는 브랜치·태그·커밋 SHA를 받습니다. `main`을 쓰면 `flutter pub upgrade leaf_architecture`를 돌릴 때마다 최신 커밋으로 올라가고, 해석된 커밋은 소비하는 쪽 `pubspec.lock`에 고정됩니다. 특정 시점에 머무르려면 태그나 SHA를 지정하세요.
+
+로컬에서 패키지를 고치면서 앱을 돌려야 한다면 `dependency_overrides`로 잠깐 경로를 덮어쓰는 편이 편합니다.
 
 ```yaml
-dependencies:
+dependency_overrides:
   leaf_architecture:
-    path: packages/leaf_architecture
+    path: ../leaf_architecture
 ```
+
+> 이 패키지는 `publish_to: 'none'`이라 pub.dev에 올라가 있지 않습니다. git 의존성으로만 사용합니다.
 
 ## 사용법
 
@@ -150,3 +154,11 @@ Riverpod은 `Ref`가 필요하므로 Widget 트리 밖(백그라운드 서비스
 | injectable | DI 어노테이션 |
 | get_storage | 로컬 저장소 |
 | flutter_secure_storage | 암호화 저장소 |
+
+## 라이선스
+
+[Apache License 2.0](LICENSE)
+
+## 연혁
+
+[`leaf-flutter-architecture`](https://github.com/Im-Tae/leaf-flutter-architecture)의 `packages/leaf_architecture`에서 분리해 나왔습니다. 예제 앱은 그 저장소에 남아 있습니다.
