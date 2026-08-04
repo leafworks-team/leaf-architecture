@@ -1,26 +1,28 @@
 # Leaf Architecture
 
-Flutter 프로젝트에서 공통으로 사용할 수 있는 아키텍처 기반 패키지입니다.
+A reusable architecture foundation for Flutter projects.
 
-## 제공 기능
+**English** · [한국어](README.ko.md)
+
+## What's in it
 
 ### Network
 
-- **DioClient** - Dio 기반 HTTP 클라이언트. `baseUrl`, `headers`, `interceptors`를 주입받아 설정합니다. 네트워크 에러를 자동으로 `Failure` 타입으로 변환하는 인터셉터가 내장되어 있습니다.
-- **Failure** - Freezed 기반 에러 타입. `ServerFailure`, `NetworkFailure`, `CacheFailure` 세 가지 유형을 제공합니다.
+- **DioClient** — a Dio-based HTTP client configured through injected `baseUrl`, `headers`, and `interceptors`. A built-in interceptor converts network errors into `Failure` types.
+- **Failure** — Freezed-based error types: `ServerFailure`, `NetworkFailure`, and `CacheFailure`.
 
 ### Storage
 
-- **StorageService** - `GetStorage`(일반 저장소)와 `FlutterSecureStorage`(암호화 저장소)를 통합한 저장소 서비스입니다.
-- **StorageModule** - Injectable 모듈. `GetStorage`와 `FlutterSecureStorage` 의존성을 자동으로 주입합니다.
+- **StorageService** — one service over both `GetStorage` (plain) and `FlutterSecureStorage` (encrypted).
+- **StorageModule** — an Injectable module that provides the `GetStorage` and `FlutterSecureStorage` dependencies.
 
 ### DI
 
-- **getIt** - `GetIt` 서비스 로케이터 인스턴스를 제공합니다.
+- **getIt** — the shared `GetIt` service locator instance.
 
-## 설치
+## Install
 
-패키지가 레포 루트에 있으므로 `path:`는 필요 없습니다. 공개 저장소라 토큰이나 SSH 키도 필요하지 않습니다.
+The package sits at the repository root, so no `path:` is needed. The repository is public, so no token or SSH key is needed either.
 
 ```yaml
 dependencies:
@@ -30,9 +32,9 @@ dependencies:
       ref: main
 ```
 
-`ref`는 브랜치·태그·커밋 SHA를 받습니다. `main`을 쓰면 `flutter pub upgrade leaf_architecture`를 돌릴 때마다 최신 커밋으로 올라가고, 해석된 커밋은 소비하는 쪽 `pubspec.lock`에 고정됩니다. 특정 시점에 머무르려면 태그나 SHA를 지정하세요.
+`ref` accepts a branch, tag, or commit SHA. With `main`, every `flutter pub upgrade leaf_architecture` moves to the latest commit, and the resolved commit is pinned in the consuming project's `pubspec.lock`. Pin a tag or SHA to stay on a fixed point.
 
-로컬에서 패키지를 고치면서 앱을 돌려야 한다면 `dependency_overrides`로 잠깐 경로를 덮어쓰는 편이 편합니다.
+To edit the package while running an app against it, override the path locally:
 
 ```yaml
 dependency_overrides:
@@ -40,9 +42,9 @@ dependency_overrides:
     path: ../leaf_architecture
 ```
 
-> 이 패키지는 `publish_to: 'none'`이라 pub.dev에 올라가 있지 않습니다. git 의존성으로만 사용합니다.
+> This package sets `publish_to: 'none'` and is not on pub.dev. It is consumed as a git dependency.
 
-## 사용법
+## Usage
 
 ### 1. Import
 
@@ -50,9 +52,9 @@ dependency_overrides:
 import 'package:leaf_architecture/leaf_architecture.dart';
 ```
 
-### 2. DioClient 설정
+### 2. Configure DioClient
 
-Riverpod Provider로 앱에 맞는 설정을 주입합니다.
+Inject per-app configuration through a Riverpod provider.
 
 ```dart
 @riverpod
@@ -62,7 +64,7 @@ DioClient dioClient(Ref ref) => DioClient(
     );
 ```
 
-커스텀 인터셉터를 추가할 수도 있습니다.
+Custom interceptors can be added as well.
 
 ```dart
 @riverpod
@@ -72,9 +74,9 @@ DioClient dioClient(Ref ref) => DioClient(
     );
 ```
 
-### 3. Failure 처리
+### 3. Handle Failures
 
-API 호출 시 에러를 패턴 매칭으로 처리합니다.
+Errors from API calls are handled with pattern matching.
 
 ```dart
 try {
@@ -83,39 +85,39 @@ try {
   final failure = e.error as Failure;
   switch (failure) {
     case ServerFailure(:final message):
-      print('서버 에러: $message');
+      print('Server error: $message');
     case NetworkFailure():
-      print('네트워크 연결 실패');
+      print('Network connection failed');
     case CacheFailure():
-      print('캐시 에러');
+      print('Cache error');
   }
 }
 ```
 
-### 4. StorageService 사용
+### 4. Use StorageService
 
-Injectable로 주입받아 사용합니다.
+Resolve it through Injectable.
 
 ```dart
 final storage = getIt<StorageService>();
 
-// 일반 저장소
+// Plain storage
 await storage.write('key', 'value');
 final value = storage.read<String>('key');
 await storage.delete('key');
 
-// 암호화 저장소
+// Encrypted storage
 await storage.writeSecure('token', 'secret_value');
 final token = await storage.readSecure('token');
 await storage.deleteSecure('token');
 
-// 전체 삭제
+// Clear everything
 await storage.clear();
 ```
 
-### 5. DI 설정
+### 5. Wire up DI
 
-앱의 `injection.dart`에서 `getIt` 인스턴스를 사용합니다.
+Use the `getIt` instance from your app's `injection.dart`.
 
 ```dart
 import 'package:leaf_architecture/leaf_architecture.dart';
@@ -126,39 +128,39 @@ import 'injection.config.dart';
 Future<void> configureDependencies() async => getIt.init();
 ```
 
-## DI 컨벤션
+## DI conventions
 
-이 프로젝트는 GetIt과 Riverpod 두 가지 DI를 사용하며, 역할이 명확히 구분됩니다.
+This package uses two DI mechanisms with a clear split of responsibility.
 
-| DI | 역할 | 대상 |
+| DI | Layer | What belongs here |
 |---|---|---|
-| **GetIt / Injectable** | 인프라 / 플랫폼 레벨 | Storage, 네이티브 서비스 등 Widget 트리 밖에서도 접근이 필요한 의존성 |
-| **Riverpod / @riverpod** | UI / 비즈니스 로직 레벨 | ViewModel, UseCase, Repository, DioClient 등 Widget 트리 안에서 사용하는 의존성 |
+| **GetIt / Injectable** | Infrastructure / platform | Storage, native services — anything that must be reachable from outside the widget tree |
+| **Riverpod / @riverpod** | UI / business logic | ViewModels, UseCases, Repositories, DioClient — anything used inside the widget tree |
 
-### 왜 두 가지를 쓰나요?
+### Why two?
 
-Riverpod은 `Ref`가 필요하므로 Widget 트리 밖(백그라운드 서비스, 네이티브 플랫폼 콜백 등)에서는 접근이 불가능합니다. GetIt은 `getIt<T>()`로 어디서든 접근할 수 있어 인프라 레벨 의존성에 적합합니다.
+Riverpod needs a `Ref`, so it cannot be reached from outside the widget tree — background services, native platform callbacks, and the like. GetIt is reachable anywhere via `getIt<T>()`, which suits infrastructure-level dependencies.
 
-### 판단 기준
+### The rule of thumb
 
-- Widget 트리 안에서만 사용 → **Riverpod**
-- Widget 트리 밖에서도 접근 필요 → **GetIt**
+- Used only inside the widget tree → **Riverpod**
+- Must be reachable outside the widget tree → **GetIt**
 
-## 의존성
+## Dependencies
 
-| 패키지 | 용도 |
+| Package | Purpose |
 |---|---|
-| dio | HTTP 클라이언트 |
-| freezed_annotation | 불변 데이터 클래스 |
-| get_it | 서비스 로케이터 |
-| injectable | DI 어노테이션 |
-| get_storage | 로컬 저장소 |
-| flutter_secure_storage | 암호화 저장소 |
+| dio | HTTP client |
+| freezed_annotation | Immutable data classes |
+| get_it | Service locator |
+| injectable | DI annotations |
+| get_storage | Local storage |
+| flutter_secure_storage | Encrypted storage |
 
-## 라이선스
+## License
 
 [Apache License 2.0](LICENSE)
 
-## 연혁
+## History
 
-[`leaf-flutter-architecture`](https://github.com/Im-Tae/leaf-flutter-architecture)의 `packages/leaf_architecture`에서 분리해 나왔습니다. 예제 앱은 그 저장소에 남아 있습니다.
+Split out of [`leaf-flutter-architecture`](https://github.com/Im-Tae/leaf-flutter-architecture), where it lived at `packages/leaf_architecture`. The example app remains in that repository.
