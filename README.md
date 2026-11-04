@@ -10,6 +10,7 @@ A reusable architecture foundation for Flutter projects.
 
 - **DioClient** — a Dio-based HTTP client configured through injected `baseUrl`, `headers`, and `interceptors`. A built-in interceptor converts network errors into `Failure` types.
 - **Failure** — Freezed-based error types: `ServerFailure`, `NetworkFailure`, and `CacheFailure`.
+- **Retrofit** — `package:leaf_architecture/network.dart` re-exports `retrofit` and `dio` together, so a `@RestApi` interface imports that one file.
 
 ### Storage
 
@@ -74,7 +75,41 @@ DioClient dioClient(Ref ref) => DioClient(
     );
 ```
 
-### 3. Handle Failures
+### 3. Define a Retrofit API
+
+An API file imports only `network.dart`, which carries `retrofit`, `dio`, `DioClient` and `Failure`. Code generation runs in the app, so the generator goes in the app's `dev_dependencies`.
+
+```yaml
+dev_dependencies:
+  build_runner: ^2.12.2
+  retrofit_generator: ^10.3.3
+```
+
+```dart
+import 'package:leaf_architecture/network.dart';
+
+part 'photo_api.g.dart';
+
+@RestApi()
+abstract class PhotoApi {
+  factory PhotoApi(Dio dio) = _PhotoApi;
+
+  @GET('/photos')
+  Future<List<PhotoModel>> getPhotos(@Query('page') int page);
+
+  @GET('/files/{name}')
+  @DioResponseType(ResponseType.bytes)
+  Future<List<int>> download(@Path('name') String name);
+}
+
+final api = PhotoApi(dioClient.dio); // errors still arrive as Failure
+```
+
+- Return model classes that have `fromJson`. If you need the raw map, use `Map<String, Object?>` — `Map<String, dynamic>` makes retrofit_generator 10.3.3 emit code that does not compile ([retrofit.dart#815](https://github.com/trevorwang/retrofit.dart/issues/815)).
+- Dio and Retrofit both declare `Headers`; Dio's is not exported, as in Retrofit's own examples.
+- Why Retrofit is not exported from the main `leaf_architecture.dart`: Retrofit's `Path` and `HttpResponse` shadow the dart:ui and dart:io names without an error. In a UI file, `Path()` would silently become Retrofit's and fail with "lineTo isn't defined". Importing `network.dart` only in API files keeps those names out of UI code.
+
+### 4. Handle Failures
 
 Errors from API calls are handled with pattern matching.
 
@@ -94,7 +129,7 @@ try {
 }
 ```
 
-### 4. Use StorageService
+### 5. Use StorageService
 
 Resolve it through Injectable.
 
@@ -115,7 +150,7 @@ await storage.deleteSecure('token');
 await storage.clear();
 ```
 
-### 5. Wire up DI
+### 6. Wire up DI
 
 Use the `getIt` instance from your app's `injection.dart`.
 
@@ -151,6 +186,7 @@ Riverpod needs a `Ref`, so it cannot be reached from outside the widget tree —
 | Package | Purpose |
 |---|---|
 | dio | HTTP client |
+| retrofit | REST API client annotations (re-exported) |
 | freezed_annotation | Immutable data classes |
 | get_it | Service locator |
 | injectable | DI annotations |

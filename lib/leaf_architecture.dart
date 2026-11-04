@@ -1,6 +1,7 @@
 library leaf_architecture;
 
 // Network
+// Retrofit and Dio are exported from network.dart, not here: see that file for why.
 export 'src/network/dio_client.dart';
 export 'src/network/failures.dart';
 

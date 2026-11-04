@@ -10,6 +10,7 @@ Flutter 프로젝트에서 공통으로 사용할 수 있는 아키텍처 기반
 
 - **DioClient** — Dio 기반 HTTP 클라이언트. `baseUrl`, `headers`, `interceptors`를 주입받아 설정합니다. 네트워크 에러를 자동으로 `Failure` 타입으로 변환하는 인터셉터가 내장되어 있습니다.
 - **Failure** — Freezed 기반 에러 타입. `ServerFailure`, `NetworkFailure`, `CacheFailure` 세 가지를 제공합니다.
+- **Retrofit** — `package:leaf_architecture/network.dart`가 `retrofit`과 `dio`를 함께 다시 내보냅니다. `@RestApi` 인터페이스는 이 파일 하나만 import 하면 됩니다.
 
 ### Storage
 
@@ -74,7 +75,41 @@ DioClient dioClient(Ref ref) => DioClient(
     );
 ```
 
-### 3. Failure 처리
+### 3. Retrofit API 정의
+
+API 파일은 `network.dart`만 import 하면 됩니다. `retrofit`, `dio`, `DioClient`, `Failure`가 모두 들어 있습니다. 코드 생성은 앱에서 하므로 생성기는 앱의 `dev_dependencies`에 넣습니다.
+
+```yaml
+dev_dependencies:
+  build_runner: ^2.12.2
+  retrofit_generator: ^10.3.3
+```
+
+```dart
+import 'package:leaf_architecture/network.dart';
+
+part 'photo_api.g.dart';
+
+@RestApi()
+abstract class PhotoApi {
+  factory PhotoApi(Dio dio) = _PhotoApi;
+
+  @GET('/photos')
+  Future<List<PhotoModel>> getPhotos(@Query('page') int page);
+
+  @GET('/files/{name}')
+  @DioResponseType(ResponseType.bytes)
+  Future<List<int>> download(@Path('name') String name);
+}
+
+final api = PhotoApi(dioClient.dio); // 에러는 그대로 Failure 로 바뀝니다
+```
+
+- 응답은 `fromJson`이 있는 모델로 받습니다. Map을 그대로 받아야 하면 `Map<String, Object?>`로 씁니다 — `Map<String, dynamic>`은 retrofit_generator 10.3.3이 컴파일되지 않는 코드를 만듭니다([retrofit.dart#815](https://github.com/trevorwang/retrofit.dart/issues/815)).
+- Dio와 Retrofit 둘 다 `Headers`가 있어서 Dio의 `Headers`는 내보내지 않습니다(Retrofit 공식 예제와 같은 방식).
+- Retrofit을 기본 진입점(`leaf_architecture.dart`)에서 내보내지 않는 이유: Retrofit의 `Path` · `HttpResponse`가 dart:ui · dart:io의 같은 이름을 에러 없이 가립니다. UI 파일에 들어가면 `Path()`가 Retrofit 것으로 바뀌어 "lineTo가 없다" 같은 엉뚱한 에러가 납니다. API 파일에서만 `network.dart`를 쓰면 이 이름들이 UI로 새지 않습니다.
+
+### 4. Failure 처리
 
 API 호출 시 에러를 패턴 매칭으로 처리합니다.
 
@@ -94,7 +129,7 @@ try {
 }
 ```
 
-### 4. StorageService 사용
+### 5. StorageService 사용
 
 Injectable로 주입받아 사용합니다.
 
@@ -115,7 +150,7 @@ await storage.deleteSecure('token');
 await storage.clear();
 ```
 
-### 5. DI 설정
+### 6. DI 설정
 
 앱의 `injection.dart`에서 `getIt` 인스턴스를 사용합니다.
 
@@ -151,6 +186,7 @@ Riverpod은 `Ref`가 필요하므로 Widget 트리 밖(백그라운드 서비스
 | 패키지 | 용도 |
 |---|---|
 | dio | HTTP 클라이언트 |
+| retrofit | REST API 클라이언트 어노테이션 (다시 내보냄) |
 | freezed_annotation | 불변 데이터 클래스 |
 | get_it | 서비스 로케이터 |
 | injectable | DI 어노테이션 |

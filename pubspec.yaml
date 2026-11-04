@@ -1,6 +1,6 @@
 name: leaf_architecture
 description: A reusable Flutter architecture foundation package.
-version: 1.0.0
+version: 1.1.0
 publish_to: 'none'
 
 environment:
@@ -11,6 +11,7 @@ dependencies:
   flutter:
     sdk: flutter
   dio: ^5.9.2
+  retrofit: ^4.10.0
   freezed_annotation: ^3.1.0
   injectable: ^2.7.1
   get_it: ^9.2.1
