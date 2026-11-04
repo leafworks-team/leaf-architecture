@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.0.0
+
+Requires Flutter 3.47.5 (Dart 3.13.4) or later. Dependencies move to the newest versions that resolve together.
+
+- **Breaking — SDK**: `sdk: ^3.13.4`, `flutter: ">=3.47.5"` (was `^3.8.0`, `>=3.27.0`).
+- **Breaking — flutter_secure_storage 11** (was 10): items deprecated in v10 are removed, and data written with them
+  becomes unreadable. An app that shipped with flutter_secure_storage **below 10** must release a v10 build first, so
+  existing data is migrated, before moving to this version. Android `minSdk` is now 24.
+- **Breaking — injectable 3** (was 2): `includeMicroPackages` and `usesNullSafety` are removed from `@InjectableInit`;
+  register micro packages with `externalPackageModulesBefore` / `externalPackageModulesAfter`.
+- freezed 4 (dev): `failures.freezed.dart` is regenerated with it. Nothing changes for consumers.
+- dio 5.11.1, get_it 9.3.0, riverpod_annotation 4.0.7; dev: build_runner 2.16.1, injectable_generator 3.1.3,
+  riverpod_generator 4.0.9. build_runner 2.17 is not used yet: it needs build 5, which riverpod_generator and
+  injectable_generator do not support.
+
 ## 1.1.0
 
 - **Retrofit** — `retrofit` is now a dependency. The new `package:leaf_architecture/network.dart` re-exports
