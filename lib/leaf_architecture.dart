@@ -11,3 +11,4 @@ export 'src/storage/storage_module.dart';
 
 // DI
 export 'src/di/injection.dart';
+export 'src/di/injection.module.dart';
