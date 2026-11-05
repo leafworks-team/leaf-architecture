@@ -4,6 +4,8 @@ A reusable architecture foundation for Flutter projects.
 
 **English** · [한국어](README.ko.md)
 
+How to structure an app on top of this package: [ARCHITECTURE.md](ARCHITECTURE.md). A runnable example: [leaf-architecture-demo](https://github.com/leafworks-team/leaf-architecture-demo).
+
 ## What's in it
 
 ### Network
@@ -16,6 +18,7 @@ A reusable architecture foundation for Flutter projects.
 
 - **StorageService** — one service over both `GetStorage` (plain) and `FlutterSecureStorage` (encrypted).
 - **StorageModule** — an Injectable module that provides the `GetStorage` and `FlutterSecureStorage` dependencies.
+- **LeafArchitecturePackageModule** — an Injectable micro package module that registers all of the above in the app's `getIt`.
 
 ### DI
 
@@ -29,18 +32,20 @@ The package sits at the repository root, so no `path:` is needed. The repository
 dependencies:
   leaf_architecture:
     git:
-      url: https://github.com/Im-Tae/leaf_architecture.git
-      ref: main
+      url: https://github.com/leafworks-team/leaf-architecture.git
+      ref: v2.1.0
 ```
 
-`ref` accepts a branch, tag, or commit SHA. With `main`, every `flutter pub upgrade leaf_architecture` moves to the latest commit, and the resolved commit is pinned in the consuming project's `pubspec.lock`. Pin a tag or SHA to stay on a fixed point.
+The repository is named `leaf-architecture`, but the Dart package is `leaf_architecture`: package names cannot contain hyphens, so imports stay `package:leaf_architecture/...`. The old `leaf_architecture` URL redirects.
+
+`ref` accepts a branch, tag, or commit SHA. A tag keeps you on a fixed release; with `main`, every `flutter pub upgrade leaf_architecture` moves to the latest commit. Either way the resolved commit is pinned in the consuming project's `pubspec.lock`.
 
 To edit the package while running an app against it, override the path locally:
 
 ```yaml
 dependency_overrides:
   leaf_architecture:
-    path: ../leaf_architecture
+    path: ../leaf-architecture
 ```
 
 > This package sets `publish_to: 'none'` and is not on pub.dev. It is consumed as a git dependency.
@@ -131,7 +136,7 @@ try {
 
 ### 5. Use StorageService
 
-Resolve it through Injectable.
+Resolve it from `getIt` once DI is set up (step 6).
 
 ```dart
 final storage = getIt<StorageService>();
@@ -152,15 +157,25 @@ await storage.clear();
 
 ### 6. Wire up DI
 
-Use the `getIt` instance from your app's `injection.dart`.
+Use the `getIt` instance from your app's `injection.dart`. Injectable does not scan dependencies, so register this package's module explicitly; otherwise `getIt<StorageService>()` fails at runtime.
 
 ```dart
 import 'package:leaf_architecture/leaf_architecture.dart';
 import 'package:injectable/injectable.dart';
 import 'injection.config.dart';
 
-@InjectableInit()
+@InjectableInit(externalPackageModulesBefore: [ExternalModule(LeafArchitecturePackageModule)])
 Future<void> configureDependencies() async => getIt.init();
+```
+
+Call it before `runApp`:
+
+```dart
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await configureDependencies();
+  runApp(const ProviderScope(child: App()));
+}
 ```
 
 ## DI conventions
@@ -199,4 +214,4 @@ Riverpod needs a `Ref`, so it cannot be reached from outside the widget tree —
 
 ## History
 
-Split out of [`leaf-flutter-architecture`](https://github.com/Im-Tae/leaf-flutter-architecture), where it lived at `packages/leaf_architecture`. The example app remains in that repository.
+Split out of [`leaf-flutter-architecture`](https://github.com/Im-Tae/leaf-flutter-architecture), where it lived at `packages/leaf_architecture`. The example app now lives in [leaf-architecture-demo](https://github.com/leafworks-team/leaf-architecture-demo).

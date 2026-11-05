@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.1.0
+
+- **LeafArchitecturePackageModule** — the package is now an Injectable micro package. Register it with
+  `@InjectableInit(externalPackageModulesBefore: [ExternalModule(LeafArchitecturePackageModule)])` and
+  `getIt<StorageService>()` works. Before this, the app's generator never saw the package's `@singleton`, so
+  `StorageService` had to be registered by hand despite what the README said.
+- **Architecture guide** — `ARCHITECTURE.md` (English) and `ARCHITECTURE.ko.md` (Korean) describe the folder layout,
+  dependency rules and DI conventions that leaf-architecture-demo follows.
+- The repository is renamed to `leaf-architecture`; the old URL redirects. The Dart package name stays
+  `leaf_architecture`.
+
 ## 2.0.0
 
 Requires Flutter 3.47.5 (Dart 3.13.4) or later. Dependencies move to the newest versions that resolve together.
