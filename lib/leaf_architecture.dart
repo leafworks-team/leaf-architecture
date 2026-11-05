@@ -6,9 +6,5 @@ export 'src/network/dio_client.dart';
 export 'src/network/failures.dart';
 
 // Storage
+export 'src/storage/storage_provider.dart';
 export 'src/storage/storage_service.dart';
-export 'src/storage/storage_module.dart';
-
-// DI
-export 'src/di/injection.dart';
-export 'src/di/injection.module.dart';

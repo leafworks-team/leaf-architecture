@@ -10,19 +10,18 @@ Flutter 프로젝트에서 공통으로 사용할 수 있는 아키텍처 기반
 
 ### Network
 
-- **DioClient** — Dio 기반 HTTP 클라이언트. `baseUrl`, `headers`, `interceptors`를 주입받아 설정합니다. 네트워크 에러를 자동으로 `Failure` 타입으로 변환하는 인터셉터가 내장되어 있습니다.
-- **Failure** — Freezed 기반 에러 타입. `ServerFailure`, `NetworkFailure`, `CacheFailure` 세 가지를 제공합니다.
-- **Retrofit** — `package:leaf_architecture/network.dart`가 `retrofit`과 `dio`를 함께 다시 내보냅니다. `@RestApi` 인터페이스는 이 파일 하나만 import 하면 됩니다.
+- **DioClient**: Dio 기반 HTTP 클라이언트. `baseUrl`, `headers`, `interceptors`를 주입받아 설정합니다. 네트워크 에러를 자동으로 `Failure` 타입으로 변환하는 인터셉터가 내장되어 있습니다.
+- **Failure**: Freezed 기반 에러 타입. `ServerFailure`, `NetworkFailure`, `CacheFailure` 세 가지를 제공합니다.
+- **Retrofit**: `package:leaf_architecture/network.dart`가 `retrofit`과 `dio`를 함께 다시 내보냅니다. `@RestApi` 인터페이스는 이 파일 하나만 import 하면 됩니다.
 
 ### Storage
 
-- **StorageService** — `GetStorage`(일반 저장소)와 `FlutterSecureStorage`(암호화 저장소)를 통합한 저장소 서비스입니다.
-- **StorageModule** — Injectable 모듈. `GetStorage`와 `FlutterSecureStorage` 의존성을 주입합니다.
-- **LeafArchitecturePackageModule** — 위의 것들을 앱의 `getIt`에 한 번에 등록하는 Injectable micro package 모듈입니다.
+- **StorageService**: `GetStorage`(일반 저장소)와 `FlutterSecureStorage`(암호화 저장소)를 통합한 저장소 서비스입니다. `StorageService.open()`으로 둘을 함께 엽니다.
+- **storageServiceProvider**: 앱이 StorageService 를 꺼내 쓰는 Riverpod provider 입니다. 앱이 `main`에서 저장소를 열어 이 provider 를 덮어씁니다.
 
 ### DI
 
-- **getIt** — 공용 `GetIt` 서비스 로케이터 인스턴스를 제공합니다.
+Riverpod 하나만 씁니다. 서비스 로케이터는 들어 있지 않습니다([DI 컨벤션](#di-컨벤션) 참고).
 
 ## 설치
 
@@ -33,7 +32,7 @@ dependencies:
   leaf_architecture:
     git:
       url: https://github.com/leafworks-team/leaf-architecture.git
-      ref: v2.1.0
+      ref: v3.0.0
 ```
 
 저장소 이름은 `leaf-architecture`이지만 Dart 패키지 이름은 `leaf_architecture`입니다. 패키지 이름에는 하이픈을 쓸 수 없어서 import는 그대로 `package:leaf_architecture/...`입니다. 예전 `leaf_architecture` 주소도 새 주소로 이어집니다.
@@ -110,7 +109,7 @@ abstract class PhotoApi {
 final api = PhotoApi(dioClient.dio); // 에러는 그대로 Failure 로 바뀝니다
 ```
 
-- 응답은 `fromJson`이 있는 모델로 받습니다. Map을 그대로 받아야 하면 `Map<String, Object?>`로 씁니다 — `Map<String, dynamic>`은 retrofit_generator 10.3.3이 컴파일되지 않는 코드를 만듭니다([retrofit.dart#815](https://github.com/trevorwang/retrofit.dart/issues/815)).
+- 응답은 `fromJson`이 있는 모델로 받습니다. Map을 그대로 받아야 하면 `Map<String, Object?>`로 씁니다. `Map<String, dynamic>`은 retrofit_generator 10.3.3이 컴파일되지 않는 코드를 만듭니다([retrofit.dart#815](https://github.com/trevorwang/retrofit.dart/issues/815)).
 - Dio와 Retrofit 둘 다 `Headers`가 있어서 Dio의 `Headers`는 내보내지 않습니다(Retrofit 공식 예제와 같은 방식).
 - Retrofit을 기본 진입점(`leaf_architecture.dart`)에서 내보내지 않는 이유: Retrofit의 `Path` · `HttpResponse`가 dart:ui · dart:io의 같은 이름을 에러 없이 가립니다. UI 파일에 들어가면 `Path()`가 Retrofit 것으로 바뀌어 "lineTo가 없다" 같은 엉뚱한 에러가 납니다. API 파일에서만 `network.dart`를 쓰면 이 이름들이 UI로 새지 않습니다.
 
@@ -136,10 +135,13 @@ try {
 
 ### 5. StorageService 사용
 
-DI를 설정한 뒤(6번) `getIt`에서 꺼내 씁니다.
+`main`에서 연결한 뒤(6번) `storageServiceProvider`에서 꺼내 씁니다.
 
 ```dart
-final storage = getIt<StorageService>();
+@riverpod
+SettingsRepository settingsRepository(Ref ref) => SettingsRepositoryImpl(ref.watch(storageServiceProvider));
+
+final storage = ref.watch(storageServiceProvider);
 
 // 일반 저장소
 await storage.write('key', 'value');
@@ -155,46 +157,31 @@ await storage.deleteSecure('token');
 await storage.clear();
 ```
 
-### 6. DI 설정
+### 6. main 에서 연결
 
-앱의 `injection.dart`에서 `getIt` 인스턴스를 사용합니다. Injectable은 의존 패키지를 훑지 않으므로 이 패키지의 모듈을 직접 등록해야 합니다. 등록하지 않으면 `getIt<StorageService>()`가 실행 중에 실패합니다.
-
-```dart
-import 'package:leaf_architecture/leaf_architecture.dart';
-import 'package:injectable/injectable.dart';
-import 'injection.config.dart';
-
-@InjectableInit(externalPackageModulesBefore: [ExternalModule(LeafArchitecturePackageModule)])
-Future<void> configureDependencies() async => getIt.init();
-```
-
-`runApp` 전에 부릅니다.
+저장소는 비동기로 열어야 하므로 `runApp` 전에 열어서 넘깁니다. 덮어쓰지 않고 `storageServiceProvider`를 읽으면 그 사실을 알려 주는 `UnimplementedError`가 납니다.
 
 ```dart
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await configureDependencies();
-  runApp(const ProviderScope(child: App()));
+  final storage = await StorageService.open();
+  runApp(ProviderScope(
+    overrides: [storageServiceProvider.overrideWithValue(storage)],
+    child: const App(),
+  ));
 }
 ```
 
+테스트도 같은 provider 를 가짜로 덮어쓰면 되므로 따로 준비할 것이 없습니다.
+
 ## DI 컨벤션
 
-이 패키지는 GetIt과 Riverpod 두 가지 DI를 쓰며, 역할이 명확히 구분됩니다.
+ViewModel, UseCase, Repository, DioClient, 그리고 `StorageService` 같은 인프라까지 모두 Riverpod(`@riverpod`)으로 주입합니다.
 
-| DI | 계층 | 대상 |
-|---|---|---|
-| **GetIt / Injectable** | 인프라 / 플랫폼 | Storage, 네이티브 서비스 등 Widget 트리 밖에서도 접근이 필요한 의존성 |
-| **Riverpod / @riverpod** | UI / 비즈니스 로직 | ViewModel, UseCase, Repository, DioClient 등 Widget 트리 안에서 쓰는 의존성 |
+GetIt 같은 서비스 로케이터는 쓰지 않습니다. [Flutter 아키텍처 가이드](https://docs.flutter.dev/app-architecture/recommendations)는 앱에 전역으로 꺼내 쓰는 객체가 없도록 의존성 주입을 강하게 권장하는데, 어디서든 객체를 꺼내 주는 로케이터가 바로 그런 전역 객체이기 때문입니다.
 
-### 왜 두 가지를 쓰나요?
-
-Riverpod은 `Ref`가 필요하므로 Widget 트리 밖(백그라운드 서비스, 네이티브 플랫폼 콜백 등)에서는 접근할 수 없습니다. GetIt은 `getIt<T>()`로 어디서든 접근할 수 있어 인프라 레벨 의존성에 적합합니다.
-
-### 판단 기준
-
-- Widget 트리 안에서만 사용 → **Riverpod**
-- Widget 트리 밖에서도 접근 필요 → **GetIt**
+- **비동기로만 준비되는 값**(저장소, 앱 폴더): 6번처럼 `main`에서 준비한 뒤 `ProviderScope`에서 provider 를 덮어씁니다.
+- **Widget 트리 밖 코드**(백그라운드 콜백, 네이티브 플랫폼 콜백): `main`에서 `ProviderContainer`를 만들어 `UncontrolledProviderScope`에 넘기고, 같은 container 를 그 코드에도 넘깁니다. 그 코드는 `container.read(...)`로 provider 를 읽습니다.
 
 ## 의존성
 
@@ -203,8 +190,7 @@ Riverpod은 `Ref`가 필요하므로 Widget 트리 밖(백그라운드 서비스
 | dio | HTTP 클라이언트 |
 | retrofit | REST API 클라이언트 어노테이션 (다시 내보냄) |
 | freezed_annotation | 불변 데이터 클래스 |
-| get_it | 서비스 로케이터 |
-| injectable | DI 어노테이션 |
+| riverpod_annotation | `storageServiceProvider` |
 | get_storage | 로컬 저장소 |
 | flutter_secure_storage | 암호화 저장소 |
 

@@ -10,19 +10,18 @@ How to structure an app on top of this package: [ARCHITECTURE.md](ARCHITECTURE.m
 
 ### Network
 
-- **DioClient** — a Dio-based HTTP client configured through injected `baseUrl`, `headers`, and `interceptors`. A built-in interceptor converts network errors into `Failure` types.
-- **Failure** — Freezed-based error types: `ServerFailure`, `NetworkFailure`, and `CacheFailure`.
-- **Retrofit** — `package:leaf_architecture/network.dart` re-exports `retrofit` and `dio` together, so a `@RestApi` interface imports that one file.
+- **DioClient**: a Dio-based HTTP client configured through injected `baseUrl`, `headers`, and `interceptors`. A built-in interceptor converts network errors into `Failure` types.
+- **Failure**: Freezed-based error types: `ServerFailure`, `NetworkFailure`, and `CacheFailure`.
+- **Retrofit**: `package:leaf_architecture/network.dart` re-exports `retrofit` and `dio` together, so a `@RestApi` interface imports that one file.
 
 ### Storage
 
-- **StorageService** — one service over both `GetStorage` (plain) and `FlutterSecureStorage` (encrypted).
-- **StorageModule** — an Injectable module that provides the `GetStorage` and `FlutterSecureStorage` dependencies.
-- **LeafArchitecturePackageModule** — an Injectable micro package module that registers all of the above in the app's `getIt`.
+- **StorageService**: one service over both `GetStorage` (plain) and `FlutterSecureStorage` (encrypted). `StorageService.open()` opens both.
+- **storageServiceProvider**: the Riverpod provider apps read it from. The app opens storage in `main` and overrides this provider.
 
 ### DI
 
-- **getIt** — the shared `GetIt` service locator instance.
+Riverpod only. The package ships no service locator (see [DI conventions](#di-conventions)).
 
 ## Install
 
@@ -33,7 +32,7 @@ dependencies:
   leaf_architecture:
     git:
       url: https://github.com/leafworks-team/leaf-architecture.git
-      ref: v2.1.0
+      ref: v3.0.0
 ```
 
 The repository is named `leaf-architecture`, but the Dart package is `leaf_architecture`: package names cannot contain hyphens, so imports stay `package:leaf_architecture/...`. The old `leaf_architecture` URL redirects.
@@ -110,7 +109,7 @@ abstract class PhotoApi {
 final api = PhotoApi(dioClient.dio); // errors still arrive as Failure
 ```
 
-- Return model classes that have `fromJson`. If you need the raw map, use `Map<String, Object?>` — `Map<String, dynamic>` makes retrofit_generator 10.3.3 emit code that does not compile ([retrofit.dart#815](https://github.com/trevorwang/retrofit.dart/issues/815)).
+- Return model classes that have `fromJson`. If you need the raw map, use `Map<String, Object?>`. `Map<String, dynamic>` makes retrofit_generator 10.3.3 emit code that does not compile ([retrofit.dart#815](https://github.com/trevorwang/retrofit.dart/issues/815)).
 - Dio and Retrofit both declare `Headers`; Dio's is not exported, as in Retrofit's own examples.
 - Why Retrofit is not exported from the main `leaf_architecture.dart`: Retrofit's `Path` and `HttpResponse` shadow the dart:ui and dart:io names without an error. In a UI file, `Path()` would silently become Retrofit's and fail with "lineTo isn't defined". Importing `network.dart` only in API files keeps those names out of UI code.
 
@@ -136,10 +135,13 @@ try {
 
 ### 5. Use StorageService
 
-Resolve it from `getIt` once DI is set up (step 6).
+Read it from `storageServiceProvider` once it is wired up in `main` (step 6).
 
 ```dart
-final storage = getIt<StorageService>();
+@riverpod
+SettingsRepository settingsRepository(Ref ref) => SettingsRepositoryImpl(ref.watch(storageServiceProvider));
+
+final storage = ref.watch(storageServiceProvider);
 
 // Plain storage
 await storage.write('key', 'value');
@@ -155,46 +157,31 @@ await storage.deleteSecure('token');
 await storage.clear();
 ```
 
-### 6. Wire up DI
+### 6. Wire it up in main
 
-Use the `getIt` instance from your app's `injection.dart`. Injectable does not scan dependencies, so register this package's module explicitly; otherwise `getIt<StorageService>()` fails at runtime.
-
-```dart
-import 'package:leaf_architecture/leaf_architecture.dart';
-import 'package:injectable/injectable.dart';
-import 'injection.config.dart';
-
-@InjectableInit(externalPackageModulesBefore: [ExternalModule(LeafArchitecturePackageModule)])
-Future<void> configureDependencies() async => getIt.init();
-```
-
-Call it before `runApp`:
+Opening storage is async, so open it before `runApp` and pass it in. Reading `storageServiceProvider` without the override throws an `UnimplementedError` that says so.
 
 ```dart
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await configureDependencies();
-  runApp(const ProviderScope(child: App()));
+  final storage = await StorageService.open();
+  runApp(ProviderScope(
+    overrides: [storageServiceProvider.overrideWithValue(storage)],
+    child: const App(),
+  ));
 }
 ```
 
+Tests override the same provider with a fake, so there is nothing else to set up.
+
 ## DI conventions
 
-This package uses two DI mechanisms with a clear split of responsibility.
+Everything is injected with Riverpod (`@riverpod`): ViewModels, use cases, repositories, DioClient and infrastructure such as `StorageService`.
 
-| DI | Layer | What belongs here |
-|---|---|---|
-| **GetIt / Injectable** | Infrastructure / platform | Storage, native services — anything that must be reachable from outside the widget tree |
-| **Riverpod / @riverpod** | UI / business logic | ViewModels, UseCases, Repositories, DioClient — anything used inside the widget tree |
+There is no service locator such as GetIt. The [Flutter architecture guide](https://docs.flutter.dev/app-architecture/recommendations) strongly recommends dependency injection so the app has no globally accessible objects, and a locator that hands out objects from anywhere is exactly that.
 
-### Why two?
-
-Riverpod needs a `Ref`, so it cannot be reached from outside the widget tree — background services, native platform callbacks, and the like. GetIt is reachable anywhere via `getIt<T>()`, which suits infrastructure-level dependencies.
-
-### The rule of thumb
-
-- Used only inside the widget tree → **Riverpod**
-- Must be reachable outside the widget tree → **GetIt**
+- **Values that are only ready after an async call** (storage, app directories): open them in `main` and override a provider in `ProviderScope`, as in step 6.
+- **Code outside the widget tree** (background callbacks, native platform callbacks): create the `ProviderContainer` in `main`, pass it to `UncontrolledProviderScope`, and hand the same container to that code. It reads providers with `container.read(...)`.
 
 ## Dependencies
 
@@ -203,8 +190,7 @@ Riverpod needs a `Ref`, so it cannot be reached from outside the widget tree —
 | dio | HTTP client |
 | retrofit | REST API client annotations (re-exported) |
 | freezed_annotation | Immutable data classes |
-| get_it | Service locator |
-| injectable | DI annotations |
+| riverpod_annotation | `storageServiceProvider` |
 | get_storage | Local storage |
 | flutter_secure_storage | Encrypted storage |
 

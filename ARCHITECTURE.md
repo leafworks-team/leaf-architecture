@@ -17,7 +17,7 @@ lib/
 │   ├── design/             Design tokens, theme, generic components (or themes/ for a single file)
 │   ├── router/             Routing
 │   └── utils/              Small pure helpers (dates, geometry, formatting)
-├── di/                     GetIt (Injectable) setup and use case providers
+├── di/                     Startup infrastructure providers (filled in by main) and use case providers
 ├── domain/                 The app's own rules
 │   ├── entities/           Plain business objects
 │   ├── repositories/       Abstract repository interfaces
@@ -91,12 +91,13 @@ Servers differ in base URL, authentication and timeouts, so give each its own pr
 @Riverpod(keepAlive: true)
 DioClient apiDioClient(Ref ref) {
   final config = ref.watch(appConfigProvider);
+  final storage = ref.watch(storageServiceProvider);
   final client = DioClient(
     baseUrl: config.baseUrl,
     interceptors: [
       InterceptorsWrapper(
         onRequest: (options, handler) async {
-          final token = await getIt<StorageService>().readSecure('token');
+          final token = await storage.readSecure('token');
           if (token != null) options.headers['Authorization'] = 'Bearer $token';
           handler.next(options);
         },
@@ -180,36 +181,35 @@ class PhotoViewModel extends _$PhotoViewModel {
 
 ## Dependency injection
 
-| DI | Layer | What belongs here |
-|---|---|---|
-| **Riverpod / @riverpod** | UI and business logic | ViewModels, use cases, repositories, data sources, DioClient, AppConfig |
-| **GetIt / Injectable** | Infrastructure | StorageService, app directories, native services: anything needed outside the widget tree |
+Riverpod (`@riverpod`) injects everything: ViewModels, use cases, repositories, data sources, DioClient, AppConfig, and infrastructure such as `StorageService` and app directories.
 
-Injectable does not scan dependencies, so register this package as a micro package:
+Don't use a service locator such as GetIt. The [Flutter architecture guide](https://docs.flutter.dev/app-architecture/recommendations) strongly recommends dependency injection so the app has no globally accessible objects, and `getIt<T>()` from anywhere is one.
+
+Infrastructure that is only ready after an async call gets a provider with no value of its own. `main` prepares it before `runApp` and overrides the provider. This package already ships `storageServiceProvider`; put the app's own ones in `di/`:
 
 ```dart
-@InjectableInit(externalPackageModulesBefore: [ExternalModule(LeafArchitecturePackageModule)])
-Future<void> configureDependencies() async => getIt.init();
+// di/infrastructure.dart
+@Riverpod(keepAlive: true)
+Directory appSupportDirectory(Ref ref) => throw UnimplementedError('Filled in by main');
 ```
 
 ```dart
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await configureDependencies();
-  runApp(const ProviderScope(child: App()));
+  final storage = await StorageService.open();
+  final directory = await getApplicationSupportDirectory();
+  runApp(ProviderScope(
+    overrides: [
+      storageServiceProvider.overrideWithValue(storage),
+      appSupportDirectoryProvider.overrideWithValue(directory),
+    ],
+    child: const App(),
+  ));
 }
 ```
 
-App-specific infrastructure goes in an Injectable `@module` in `di/`:
-
-```dart
-@module
-abstract class AppModule {
-  @preResolve
-  @Named('appSupportDirectory')
-  Future<Directory> get supportDirectory => getApplicationSupportDirectory();
-}
-```
+- Tests override the same providers with fakes.
+- Code that runs outside the widget tree (background or native platform callbacks) gets the app's `ProviderContainer`: create it in `main`, pass it to `UncontrolledProviderScope`, and read providers with `container.read(...)`.
 
 ## Choosing local storage
 
@@ -229,11 +229,10 @@ dev_dependencies:
   json_serializable: ^6.15.2
   retrofit_generator: ^10.3.3
   riverpod_generator: ^4.0.9
-  injectable_generator: ^3.1.3
 ```
 
 - Run `dart run build_runner build`.
-- Keep build_runner below 2.17 for now: 2.17 requires build 5, which riverpod_generator and injectable_generator do not support yet.
+- Keep build_runner below 2.17 for now: 2.17 requires build 5, which riverpod_generator does not support yet.
 - Set `explicit_to_json: true` for json_serializable in `build.yaml` when models nest other models.
 - Set `formatter: page_width: 120` in `analysis_options.yaml`. With the default 80 the formatter splits one-line `if` statements, which then trip the `curly_braces_in_flow_control_structures` lint.
 - Decide per project whether generated files are committed. Committing them lets a fresh clone build without running the generator.
@@ -245,5 +244,5 @@ dev_dependencies:
 - [ ] Every remote data source is a Retrofit interface; no hand-written `dio.get()`.
 - [ ] Every model is a Freezed sealed class with `fromJson`, and `toEntity()` if it reaches domain.
 - [ ] Repository providers sit next to their implementations; ViewModels use `@riverpod`, not hand-written providers.
-- [ ] GetIt holds infrastructure only; everything used inside the widget tree goes through Riverpod.
+- [ ] No service locator. Async infrastructure is opened in `main` and passed in with `ProviderScope(overrides: ...)`.
 - [ ] `flutter analyze` reports no issues.

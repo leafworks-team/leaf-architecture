@@ -1,16 +1,20 @@
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:get_storage/get_storage.dart';
-import 'package:injectable/injectable.dart';
 
-@singleton
+/// One service over GetStorage (plain) and FlutterSecureStorage (encrypted).
+///
+/// Opening GetStorage is async, so the app opens it once in `main` with [open] and hands it to Riverpod through
+/// `storageServiceProvider.overrideWithValue(...)`.
 class StorageService {
   late final GetStorage _storage;
   late final FlutterSecureStorage _secureStorage;
 
   StorageService(this._storage, this._secureStorage);
 
-  Future<void> init() async {
+  /// Opens both stores. Call once before `runApp`.
+  static Future<StorageService> open() async {
     await GetStorage.init();
+    return StorageService(GetStorage(), const FlutterSecureStorage());
   }
 
   Future<void> clear() async {

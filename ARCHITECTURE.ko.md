@@ -17,7 +17,7 @@ lib/
 │   ├── design/             디자인 토큰 · 테마 · 업무와 상관없는 컴포넌트 (파일 하나면 themes/)
 │   ├── router/             라우팅
 │   └── utils/              작은 순수 함수(날짜 · 거리 · 포맷)
-├── di/                     GetIt(Injectable) 설정, 유스케이스 provider
+├── di/                     시작할 때 main 이 채우는 인프라 provider, 유스케이스 provider
 ├── domain/                 이 앱만의 규칙
 │   ├── entities/           업무 객체
 │   ├── repositories/       추상 Repository
@@ -91,12 +91,13 @@ AppConfig appConfig(Ref ref) => AppConfig.current; // 테스트는 이 provider 
 @Riverpod(keepAlive: true)
 DioClient apiDioClient(Ref ref) {
   final config = ref.watch(appConfigProvider);
+  final storage = ref.watch(storageServiceProvider);
   final client = DioClient(
     baseUrl: config.baseUrl,
     interceptors: [
       InterceptorsWrapper(
         onRequest: (options, handler) async {
-          final token = await getIt<StorageService>().readSecure('token');
+          final token = await storage.readSecure('token');
           if (token != null) options.headers['Authorization'] = 'Bearer $token';
           handler.next(options);
         },
@@ -180,36 +181,35 @@ class PhotoViewModel extends _$PhotoViewModel {
 
 ## 의존성 주입
 
-| DI | 레이어 | 대상 |
-|---|---|---|
-| **Riverpod / @riverpod** | UI · 비즈니스 로직 | ViewModel, 유스케이스, Repository, 데이터 소스, DioClient, AppConfig |
-| **GetIt / Injectable** | 인프라 | StorageService, 앱 폴더, 네이티브 서비스 등 위젯 트리 밖에서도 필요한 것 |
+ViewModel, 유스케이스, Repository, 데이터 소스, DioClient, AppConfig, 그리고 `StorageService`와 앱 폴더 같은 인프라까지 모두 Riverpod(`@riverpod`)으로 주입합니다.
 
-Injectable 은 의존 패키지를 훑지 않으므로, 이 패키지는 micro package 로 등록합니다.
+GetIt 같은 서비스 로케이터는 쓰지 않습니다. [Flutter 아키텍처 가이드](https://docs.flutter.dev/app-architecture/recommendations)는 앱에 전역으로 꺼내 쓰는 객체가 없도록 의존성 주입을 강하게 권장하는데, 어디서든 부르는 `getIt<T>()`가 바로 그런 전역 객체입니다.
+
+비동기로만 준비되는 인프라는 값이 없는 provider 로 두고, `main`이 `runApp` 전에 준비해서 덮어씁니다. 이 패키지는 `storageServiceProvider`를 이미 제공하고, 앱에만 필요한 것은 `di/`에 둡니다.
 
 ```dart
-@InjectableInit(externalPackageModulesBefore: [ExternalModule(LeafArchitecturePackageModule)])
-Future<void> configureDependencies() async => getIt.init();
+// di/infrastructure.dart
+@Riverpod(keepAlive: true)
+Directory appSupportDirectory(Ref ref) => throw UnimplementedError('main 에서 넣음');
 ```
 
 ```dart
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await configureDependencies();
-  runApp(const ProviderScope(child: App()));
+  final storage = await StorageService.open();
+  final directory = await getApplicationSupportDirectory();
+  runApp(ProviderScope(
+    overrides: [
+      storageServiceProvider.overrideWithValue(storage),
+      appSupportDirectoryProvider.overrideWithValue(directory),
+    ],
+    child: const App(),
+  ));
 }
 ```
 
-앱에만 필요한 인프라는 `di/` 의 Injectable `@module` 에 둡니다.
-
-```dart
-@module
-abstract class AppModule {
-  @preResolve
-  @Named('appSupportDirectory')
-  Future<Directory> get supportDirectory => getApplicationSupportDirectory();
-}
-```
+- 테스트도 같은 provider 를 가짜로 덮어씁니다.
+- 위젯 트리 밖에서 도는 코드(백그라운드 콜백, 네이티브 플랫폼 콜백)는 앱의 `ProviderContainer`를 받아 씁니다. `main`에서 만들어 `UncontrolledProviderScope`에 넘기고, `container.read(...)`로 provider 를 읽습니다.
 
 ## 로컬 저장소 고르기
 
@@ -229,11 +229,10 @@ dev_dependencies:
   json_serializable: ^6.15.2
   retrofit_generator: ^10.3.3
   riverpod_generator: ^4.0.9
-  injectable_generator: ^3.1.3
 ```
 
 - `dart run build_runner build` 로 만듭니다.
-- build_runner 는 당분간 2.17 아래에 둡니다. 2.17 은 build 5 를 쓰는데 riverpod_generator 와 injectable_generator 가 아직 지원하지 않습니다.
+- build_runner 는 당분간 2.17 아래에 둡니다. 2.17 은 build 5 를 쓰는데 riverpod_generator 가 아직 지원하지 않습니다.
 - 모델 안에 모델이 있으면 `build.yaml` 에서 json_serializable 의 `explicit_to_json: true` 를 켭니다.
 - `analysis_options.yaml` 에 `formatter: page_width: 120` 을 둡니다. 기본값 80 이면 포매터가 한 줄 `if` 를 쪼개서 `curly_braces_in_flow_control_structures` 린트에 걸립니다.
 - 생성 파일을 커밋할지는 프로젝트마다 정합니다. 커밋하면 새로 받은 사람이 생성기를 돌리지 않고도 빌드할 수 있습니다.
@@ -245,5 +244,5 @@ dev_dependencies:
 - [ ] 원격 데이터 소스는 모두 Retrofit 인터페이스다. 손으로 쓴 `dio.get()` 이 없다.
 - [ ] 모델은 모두 `fromJson` 이 있는 Freezed sealed class 이고, domain 으로 나가면 `toEntity()` 가 있다.
 - [ ] Repository provider 는 구현 옆에 있고, ViewModel 은 손으로 만든 provider 가 아니라 `@riverpod` 다.
-- [ ] GetIt 에는 인프라만 있다. 위젯 트리 안에서 쓰는 것은 모두 Riverpod 이다.
+- [ ] 서비스 로케이터를 쓰지 않는다. 비동기 인프라는 `main`에서 열어 `ProviderScope(overrides: ...)`로 넣는다.
 - [ ] `flutter analyze` 에 문제가 없다.

@@ -1,5 +1,31 @@
 # Changelog
 
+## 3.0.0
+
+Dependency injection is Riverpod only. The package no longer ships a service locator, following the Flutter
+architecture guide's advice to keep globally accessible objects out of the app.
+
+- **Breaking**: removed `getIt`, `LeafArchitecturePackageModule`, `StorageModule` and `StorageService.init()`. The
+  package no longer depends on get_it or injectable.
+- **Added** `StorageService.open()`, which opens GetStorage and FlutterSecureStorage and returns the service.
+- **Added** `storageServiceProvider`. Open storage in `main` and override it in `ProviderScope`.
+
+Migrating from 2.x:
+
+```dart
+// before
+await configureDependencies();               // @InjectableInit with LeafArchitecturePackageModule
+final storage = getIt<StorageService>();
+
+// after
+final storage = await StorageService.open(); // in main, before runApp
+runApp(ProviderScope(overrides: [storageServiceProvider.overrideWithValue(storage)], child: const App()));
+ref.watch(storageServiceProvider);           // where you used getIt<StorageService>()
+```
+
+Then delete the app's `injection.dart` and `injection.config.dart`, and remove get_it, injectable and
+injectable_generator from its pubspec if nothing else uses them.
+
 ## 2.1.0
 
 - **LeafArchitecturePackageModule** — the package is now an Injectable micro package. Register it with
