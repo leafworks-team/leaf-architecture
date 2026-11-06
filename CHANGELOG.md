@@ -9,6 +9,8 @@ Docs only. The package code is unchanged.
 - User actions whose failure must be shown, or whose running state is tracked per item, are wrapped in Riverpod's
   experimental `Mutation`.
 - The review checklist covers both.
+- build_runner starts at 2.16.2 in every snippet. 2.16.1 fails to compile once a newer freezed brings in
+  analyzer 14.7, and the README snippet now keeps the same upper bound as the guide.
 
 ## 3.0.0
 

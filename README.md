@@ -85,7 +85,7 @@ An API file imports only `network.dart`, which carries `retrofit`, `dio`, `DioCl
 
 ```yaml
 dev_dependencies:
-  build_runner: ^2.16.1
+  build_runner: ">=2.16.2 <2.17.0"
   retrofit_generator: ^10.3.3
 ```
 

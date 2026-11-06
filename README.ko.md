@@ -85,7 +85,7 @@ API 파일은 `network.dart`만 import 하면 됩니다. `retrofit`, `dio`, `Dio
 
 ```yaml
 dev_dependencies:
-  build_runner: ^2.16.1
+  build_runner: ">=2.16.2 <2.17.0"
   retrofit_generator: ^10.3.3
 ```
 

@@ -318,7 +318,7 @@ Future<void> main() async {
 
 ```yaml
 dev_dependencies:
-  build_runner: ">=2.16.1 <2.17.0"
+  build_runner: ">=2.16.2 <2.17.0"
   freezed: ^4.0.3
   json_serializable: ^6.15.2
   retrofit_generator: ^10.3.3
@@ -327,6 +327,7 @@ dev_dependencies:
 
 - `dart run build_runner build` 로 만듭니다.
 - build_runner 는 당분간 2.17 아래에 둡니다. 2.17 은 build 5 를 쓰는데 riverpod_generator 가 아직 지원하지 않습니다.
+- build_runner 는 2.16.2 부터 씁니다. 새 freezed 가 analyzer 14.7 을 가져오면 2.16.1 은 컴파일되지 않습니다.
 - 모델 안에 모델이 있으면 `build.yaml` 에서 json_serializable 의 `explicit_to_json: true` 를 켭니다.
 - `analysis_options.yaml` 에 `formatter: page_width: 120` 을 둡니다. 기본값 80 이면 포매터가 한 줄 `if` 를 쪼개서 `curly_braces_in_flow_control_structures` 린트에 걸립니다.
 - 생성 파일을 커밋할지는 프로젝트마다 정합니다. 커밋하면 새로 받은 사람이 생성기를 돌리지 않고도 빌드할 수 있습니다.
