@@ -15,7 +15,6 @@ lib/
 │   ├── config/             Build-time settings (AppConfig)
 │   ├── network/            One DioClient provider per server
 │   ├── design/             Design tokens, theme, generic components (or themes/ for a single file)
-│   ├── router/             Routing
 │   └── utils/              Small pure helpers (dates, geometry, formatting)
 ├── di/                     Startup infrastructure providers (filled in by main) and use case providers
 ├── domain/                 The app's own rules
@@ -33,6 +32,7 @@ lib/
 │   │   ├── viewmodels/     @riverpod Notifier classes
 │   │   ├── state/          Screen state (Freezed)
 │   │   └── widget/         Widgets used only by this feature
+│   ├── router/             go_router paths and navigation conditions (redirect)
 │   └── common/             Widgets shared by features that need domain types
 └── l10n/
 ```
@@ -48,7 +48,7 @@ presentation  →  domain  ←  data
 - **domain depends on nothing else in the app.** No Flutter, no Dio, no storage. The one exception is pure Dart code in `core/utils`.
 - **data implements domain.** It turns transport errors into domain failures, so nothing above it needs to know Dio.
 - **presentation calls use cases**, never data sources.
-- **core imports no app layer.** A widget that needs a domain type (a status badge, a list row that shows an entity) belongs in `presentation/common/`, not in `core/design/`. Map domain values to design tokens there, for example with an extension on the token class.
+- **core imports no app layer.** A widget that needs a domain type (a status badge, a list row that shows an entity) belongs in `presentation/common/`, not in `core/design/`. Map domain values to design tokens there, for example with an extension on the token class. The router imports screens too, so it lives in `presentation/router/`, not in `core/`.
 
 ## Layer by layer
 
@@ -179,6 +179,100 @@ class PhotoViewModel extends _$PhotoViewModel {
 }
 ```
 
+### presentation/router: go_router
+
+- Routing uses [go_router](https://pub.dev/packages/go_router). It finds screens by path, so a screen opened from a deep link or a notification is handled the same way as in-app navigation.
+- The router is a single keepAlive provider in `presentation/router/app_router.dart`.
+- Do not `ref.watch` inside the router provider. Every change would build a new router and wipe the navigation stack. Read what the navigation conditions need with `ref.read` inside `redirect`.
+- Paths are constants. Screens never spell out path strings.
+- A screen that can be opened by path takes only the id from the path and looks up the rest from providers, because a notification or a link hands over nothing but the path.
+- A screen that can be opened by path does not return a result through `push`. When a notification or a link opens it, no screen is waiting for that result. Tell the previous screen through ViewModel state instead.
+- Conditional navigation, such as onboarding or sign-in, belongs in `redirect`. When the condition changes outside a screen (a sign-out, for example), re-run the check with `refreshListenable`.
+- Tabs use `StatefulShellRoute.indexedStack`, so each tab keeps its own stack.
+- Dialogs and bottom sheets are not routes. Show them with `showDialog` and `showModalBottomSheet`.
+
+```dart
+abstract final class Routes {
+  static const onboarding = '/onboarding';
+  static const photos = '/photos';
+  static String photo(int id) => '/photos/$id';
+}
+
+@Riverpod(keepAlive: true)
+GoRouter appRouter(Ref ref) {
+  final router = GoRouter(
+    initialLocation: Routes.photos,
+    redirect: (context, state) {
+      final onboarded = ref.read(settingsUseCaseProvider).onboardingDone();
+      final atOnboarding = state.matchedLocation == Routes.onboarding;
+      if (!onboarded) return atOnboarding ? null : Routes.onboarding;
+      return atOnboarding ? Routes.photos : null;
+    },
+    routes: [
+      GoRoute(path: Routes.onboarding, builder: (context, state) => const OnboardingScreen()),
+      GoRoute(
+        path: Routes.photos,
+        builder: (context, state) => const PhotoScreen(),
+        routes: [
+          // A sub-route, so opening this path directly still puts the list underneath and back returns to it
+          GoRoute(
+            path: ':id',
+            builder: (context, state) => PhotoDetailScreen(photoId: int.parse(state.pathParameters['id']!)),
+          ),
+        ],
+      ),
+    ],
+  );
+  ref.onDispose(router.dispose);
+  return router;
+}
+```
+
+### User actions: Mutation
+
+Wrap user actions such as saving, deleting or paying in a Riverpod `Mutation` when **the failure has to be shown or the running state has to be tracked per item**. This is how the Command pattern recommended by the [Flutter architecture guide](https://docs.flutter.dev/app-architecture/recommendations) looks in Riverpod. Loading the data a screen shows stays in ViewModel state as before.
+
+- Declare the mutation at the top level of the ViewModel file and call `run` inside a ViewModel method. The view only watches the mutation's state.
+- `run` rethrows the failure. Catch it in the ViewModel; the view reads `hasError` and shows the failure.
+- A mutation does not stop the same action from running twice. Return early from the method when it `isPending`, and disable the button in the view while it `isPending`.
+- Add a key to track the same action separately per item (`favoritePhotoMutation(photoId)`).
+- An action that shows no failure and has a single item (asking for a permission and then moving on) only needs one field in state.
+- Inputs that arrive in bursts (search text, sensor values) are reduced with debounce or throttle, not with a mutation.
+- **It is experimental.** It is imported from `package:flutter_riverpod/experimental/mutation.dart`, and its API may change without a major version. Check the Mutation entries in the changelog whenever you upgrade Riverpod.
+
+```dart
+final favoritePhotoMutation = Mutation<void>();
+
+@riverpod
+class PhotoViewModel extends _$PhotoViewModel {
+  // ...
+
+  Future<void> favorite(int photoId) async {
+    final mutation = favoritePhotoMutation(photoId);
+    if (ref.read(mutation).isPending) return;
+    try {
+      await mutation.run(ref, (tsx) => tsx.get(photoUseCaseProvider).favorite(photoId));
+    } catch (_) {
+      // The view shows the failure from the mutation state, so nothing to do here
+    }
+  }
+}
+```
+
+```dart
+// View
+final favorite = favoritePhotoMutation(photo.id);
+final saving = ref.watch(favorite).isPending;
+ref.listen(favorite, (_, next) {
+  if (next.hasError) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(strings.favoriteFailed)));
+});
+
+IconButton(
+  onPressed: saving ? null : () => ref.read(photoViewModelProvider.notifier).favorite(photo.id),
+  icon: const Icon(Icons.star),
+);
+```
+
 ## Dependency injection
 
 Riverpod (`@riverpod`) injects everything: ViewModels, use cases, repositories, data sources, DioClient, AppConfig, and infrastructure such as `StorageService` and app directories.
@@ -245,4 +339,7 @@ dev_dependencies:
 - [ ] Every model is a Freezed sealed class with `fromJson`, and `toEntity()` if it reaches domain.
 - [ ] Repository providers sit next to their implementations; ViewModels use `@riverpod`, not hand-written providers.
 - [ ] No service locator. Async infrastructure is opened in `main` and passed in with `ProviderScope(overrides: ...)`.
+- [ ] The router is a single go_router provider in `presentation/router/`, and it never calls `ref.watch`.
+- [ ] Paths are constants, and a screen that can be opened by path takes only the id from it.
+- [ ] User actions whose failure must be shown are wrapped in a Mutation, `run` is called from the ViewModel, and the button is disabled while it `isPending`.
 - [ ] `flutter analyze` reports no issues.

@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+Docs only. The package code is unchanged.
+
+- Routing uses go_router. The router moves from `core/router/` to `presentation/router/`, because it imports screens
+  and core imports no app layer.
+- User actions whose failure must be shown, or whose running state is tracked per item, are wrapped in Riverpod's
+  experimental `Mutation`.
+- The review checklist covers both.
+
 ## 3.0.0
 
 Dependency injection is Riverpod only. The package no longer ships a service locator, following the Flutter

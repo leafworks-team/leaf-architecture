@@ -15,7 +15,6 @@ lib/
 │   ├── config/             빌드할 때 넣는 설정(AppConfig)
 │   ├── network/            서버마다 DioClient provider 하나
 │   ├── design/             디자인 토큰 · 테마 · 업무와 상관없는 컴포넌트 (파일 하나면 themes/)
-│   ├── router/             라우팅
 │   └── utils/              작은 순수 함수(날짜 · 거리 · 포맷)
 ├── di/                     시작할 때 main 이 채우는 인프라 provider, 유스케이스 provider
 ├── domain/                 이 앱만의 규칙
@@ -33,6 +32,7 @@ lib/
 │   │   ├── viewmodels/     @riverpod Notifier
 │   │   ├── state/          화면 상태 (Freezed)
 │   │   └── widget/         이 기능에서만 쓰는 위젯
+│   ├── router/             go_router 경로와 이동 조건(redirect)
 │   └── common/             domain 타입이 필요한, 여러 기능이 같이 쓰는 위젯
 └── l10n/
 ```
@@ -48,7 +48,7 @@ presentation  →  domain  ←  data
 - **domain 은 앱의 다른 레이어에 의존하지 않습니다.** Flutter, Dio, 저장소를 모릅니다. 예외는 `core/utils` 의 순수 Dart 코드뿐입니다.
 - **data 가 domain 을 구현합니다.** 통신 에러를 domain 의 실패 타입으로 바꿔서, 위쪽 레이어는 Dio 를 몰라도 됩니다.
 - **presentation 은 유스케이스를 부릅니다.** 데이터 소스를 직접 부르지 않습니다.
-- **core 는 앱 레이어를 import 하지 않습니다.** domain 타입이 필요한 위젯(상태 배지, 엔티티를 보여 주는 목록 줄)은 `core/design/` 이 아니라 `presentation/common/` 에 둡니다. domain 값과 디자인 토큰을 잇는 매핑도 거기에 둡니다(예: 토큰 클래스의 extension).
+- **core 는 앱 레이어를 import 하지 않습니다.** domain 타입이 필요한 위젯(상태 배지, 엔티티를 보여 주는 목록 줄)은 `core/design/` 이 아니라 `presentation/common/` 에 둡니다. domain 값과 디자인 토큰을 잇는 매핑도 거기에 둡니다(예: 토큰 클래스의 extension). 라우터도 화면을 import 해야 해서 `core/` 가 아니라 `presentation/router/` 에 둡니다.
 
 ## 레이어별 규칙
 
@@ -179,6 +179,100 @@ class PhotoViewModel extends _$PhotoViewModel {
 }
 ```
 
+### presentation/router: go_router
+
+- 라우팅은 [go_router](https://pub.dev/packages/go_router) 로 합니다. 주소로 화면을 찾기 때문에, 딥링크나 알림으로 여는 화면도 앱 안에서 이동할 때와 같은 방식으로 다룹니다.
+- 라우터는 `presentation/router/app_router.dart` 의 keepAlive provider 하나입니다.
+- 라우터 provider 에서는 `ref.watch` 하지 않습니다. 값이 바뀔 때마다 라우터가 새로 만들어져서 쌓인 화면이 사라집니다. 이동 조건에 필요한 값은 `redirect` 안에서 `ref.read` 로 읽습니다.
+- 경로는 상수로 둡니다. 화면 코드에 경로 문자열을 직접 쓰지 않습니다.
+- 주소로 열 수 있는 화면은 경로의 id 만 받고, 나머지는 provider 에서 찾습니다. 알림이나 링크는 주소 하나만 넘겨주기 때문입니다.
+- 주소로 열 수 있는 화면은 결과를 `push` 의 반환값으로 돌려주지 않습니다. 알림이나 링크로 열면 결과를 기다리는 화면이 없습니다. 이전 화면이 알아야 하는 일은 ViewModel 상태로 알립니다.
+- 첫 실행 안내나 로그인처럼 조건에 따라 보내는 이동은 `redirect` 에서 처리합니다. 조건이 화면 밖에서 바뀌면(로그아웃 등) `refreshListenable` 로 다시 검사합니다.
+- 탭은 `StatefulShellRoute.indexedStack` 으로 만들어서, 탭마다 쌓인 화면을 따로 둡니다.
+- 다이얼로그와 바텀시트는 경로로 만들지 않고 `showDialog`, `showModalBottomSheet` 로 띄웁니다.
+
+```dart
+abstract final class Routes {
+  static const onboarding = '/onboarding';
+  static const photos = '/photos';
+  static String photo(int id) => '/photos/$id';
+}
+
+@Riverpod(keepAlive: true)
+GoRouter appRouter(Ref ref) {
+  final router = GoRouter(
+    initialLocation: Routes.photos,
+    redirect: (context, state) {
+      final onboarded = ref.read(settingsUseCaseProvider).onboardingDone();
+      final atOnboarding = state.matchedLocation == Routes.onboarding;
+      if (!onboarded) return atOnboarding ? null : Routes.onboarding;
+      return atOnboarding ? Routes.photos : null;
+    },
+    routes: [
+      GoRoute(path: Routes.onboarding, builder: (context, state) => const OnboardingScreen()),
+      GoRoute(
+        path: Routes.photos,
+        builder: (context, state) => const PhotoScreen(),
+        routes: [
+          // 하위 경로라서 이 주소로 바로 열어도 아래에 목록이 깔리고, 뒤로 가면 목록으로 돌아갑니다
+          GoRoute(
+            path: ':id',
+            builder: (context, state) => PhotoDetailScreen(photoId: int.parse(state.pathParameters['id']!)),
+          ),
+        ],
+      ),
+    ],
+  );
+  ref.onDispose(router.dispose);
+  return router;
+}
+```
+
+### 사용자 동작: Mutation
+
+저장, 삭제, 결제처럼 사용자가 누르는 동작 가운데 **실패를 보여 줘야 하거나 항목별로 실행 상태를 나눠야 하는 것**은 Riverpod 의 `Mutation` 으로 감쌉니다. [Flutter 아키텍처 가이드](https://docs.flutter.dev/app-architecture/recommendations)가 권장하는 Command 패턴을 Riverpod 에서 쓰는 방법입니다. 화면을 채우는 데이터 불러오기는 지금처럼 ViewModel 상태로 다룹니다.
+
+- Mutation 은 ViewModel 파일 최상위에 두고, `run` 은 ViewModel 메서드 안에서 부릅니다. 화면은 Mutation 상태만 봅니다.
+- `run` 은 실패를 다시 던집니다. ViewModel 에서 잡고, 실패 알림은 화면이 `hasError` 를 보고 띄웁니다.
+- Mutation 은 같은 동작이 두 번 도는 것을 막지 않습니다. 메서드 첫 줄에서 `isPending` 이면 돌아가고, 화면은 `isPending` 인 동안 버튼을 끕니다.
+- 같은 동작을 항목마다 따로 보려면 키를 붙입니다(`favoritePhotoMutation(photoId)`).
+- 실패를 보여 주지 않고 항목도 하나뿐인 동작(권한을 물은 뒤 다음 화면으로 가기 같은 것)은 상태 필드 하나로 충분합니다.
+- 연속으로 들어오는 입력(검색어, 센서 값)은 Mutation 이 아니라 debounce, throttle 로 줄입니다.
+- **실험 기능입니다.** `package:flutter_riverpod/experimental/mutation.dart` 로 불러오고, 메이저 버전이 아니어도 사용법이 바뀔 수 있습니다. Riverpod 을 올릴 때 변경 기록에서 Mutation 항목을 확인합니다.
+
+```dart
+final favoritePhotoMutation = Mutation<void>();
+
+@riverpod
+class PhotoViewModel extends _$PhotoViewModel {
+  // ...
+
+  Future<void> favorite(int photoId) async {
+    final mutation = favoritePhotoMutation(photoId);
+    if (ref.read(mutation).isPending) return;
+    try {
+      await mutation.run(ref, (tsx) => tsx.get(photoUseCaseProvider).favorite(photoId));
+    } catch (_) {
+      // 실패는 Mutation 상태로 화면에 보여서 여기서는 넘깁니다
+    }
+  }
+}
+```
+
+```dart
+// 화면
+final favorite = favoritePhotoMutation(photo.id);
+final saving = ref.watch(favorite).isPending;
+ref.listen(favorite, (_, next) {
+  if (next.hasError) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(strings.favoriteFailed)));
+});
+
+IconButton(
+  onPressed: saving ? null : () => ref.read(photoViewModelProvider.notifier).favorite(photo.id),
+  icon: const Icon(Icons.star),
+);
+```
+
 ## 의존성 주입
 
 ViewModel, 유스케이스, Repository, 데이터 소스, DioClient, AppConfig, 그리고 `StorageService`와 앱 폴더 같은 인프라까지 모두 Riverpod(`@riverpod`)으로 주입합니다.
@@ -245,4 +339,7 @@ dev_dependencies:
 - [ ] 모델은 모두 `fromJson` 이 있는 Freezed sealed class 이고, domain 으로 나가면 `toEntity()` 가 있다.
 - [ ] Repository provider 는 구현 옆에 있고, ViewModel 은 손으로 만든 provider 가 아니라 `@riverpod` 다.
 - [ ] 서비스 로케이터를 쓰지 않는다. 비동기 인프라는 `main`에서 열어 `ProviderScope(overrides: ...)`로 넣는다.
+- [ ] 라우터는 `presentation/router/` 의 go_router provider 하나이고, 그 provider 에서 `ref.watch` 하지 않는다.
+- [ ] 경로는 상수이고, 주소로 열 수 있는 화면은 경로의 id 만 받는다.
+- [ ] 실패를 보여 줘야 하는 사용자 동작은 Mutation 으로 감싸고, `run` 은 ViewModel 에서 부르며, 버튼은 `isPending` 인 동안 꺼진다.
 - [ ] `flutter analyze` 에 문제가 없다.
