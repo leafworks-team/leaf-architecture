@@ -318,16 +318,15 @@ Future<void> main() async {
 
 ```yaml
 dev_dependencies:
-  build_runner: ">=2.16.2 <2.17.0"
+  build_runner: ^2.17.1
   freezed: ^4.0.3
   json_serializable: ^6.15.2
   retrofit_generator: ^10.3.3
-  riverpod_generator: ^4.0.9
+  riverpod_generator: ^4.0.10
 ```
 
 - Run `dart run build_runner build`.
-- Keep build_runner below 2.17 for now: 2.17 requires build 5, which riverpod_generator does not support yet.
-- Use build_runner 2.16.2 or later. 2.16.1 fails to compile once a newer freezed brings in analyzer 14.7.
+- `riverpod_generator` 4.0.10 supports `build` 5, so `build_runner` 2.17.1 or later works out of the box.
 - Set `explicit_to_json: true` for json_serializable in `build.yaml` when models nest other models.
 - Set `formatter: page_width: 120` in `analysis_options.yaml`. With the default 80 the formatter splits one-line `if` statements, which then trip the `curly_braces_in_flow_control_structures` lint.
 - Decide per project whether generated files are committed. Committing them lets a fresh clone build without running the generator.

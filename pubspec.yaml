@@ -1,6 +1,6 @@
 name: leaf_architecture
 description: A reusable Flutter architecture foundation package.
-version: 3.0.0
+version: 3.0.1
 repository: https://github.com/leafworks-team/leaf-architecture
 publish_to: 'none'
 
@@ -16,10 +16,9 @@ dependencies:
   freezed_annotation: ^3.1.0
   get_storage: ^2.1.1
   flutter_secure_storage: ^11.2.0
-  riverpod_annotation: ^4.0.7
+  riverpod_annotation: ^4.0.8
 
 dev_dependencies:
-  # 2.17 moves to build 5, which riverpod_generator does not support yet.
-  build_runner: ">=2.16.1 <2.17.0"
+  build_runner: ^2.17.1
   freezed: ^4.0.3
-  riverpod_generator: ^4.0.9
+  riverpod_generator: ^4.0.10

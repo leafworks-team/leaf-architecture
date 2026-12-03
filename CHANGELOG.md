@@ -1,16 +1,10 @@
 # Changelog
 
-## Unreleased
+## 3.0.1
 
-Docs only. The package code is unchanged.
-
-- Routing uses go_router. The router moves from `core/router/` to `presentation/router/`, because it imports screens
-  and core imports no app layer.
-- User actions whose failure must be shown, or whose running state is tracked per item, are wrapped in Riverpod's
-  experimental `Mutation`.
-- The review checklist covers both.
-- build_runner starts at 2.16.2 in every snippet. 2.16.1 fails to compile once a newer freezed brings in
-  analyzer 14.7, and the README snippet now keeps the same upper bound as the guide.
+- Updated dependencies to latest compatible stable releases: `riverpod_annotation` `^4.0.8`, `riverpod_generator` `^4.0.10`, and `build_runner` `^2.17.1` (`build` 5 is now supported by `riverpod_generator` 4.0.10).
+- Polished Korean wording and spacing across `ARCHITECTURE.ko.md` and `README.ko.md`, and updated code generation snippets to `build_runner` `^2.17.1`.
+- Routing guide uses `go_router` under `presentation/router/` (moved out of `core/` because it imports screens) and documents Riverpod's experimental `Mutation` for user actions that require failure feedback or per-item pending state, along with corresponding review checklist items.
 
 ## 3.0.0
 

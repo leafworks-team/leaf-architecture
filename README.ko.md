@@ -32,7 +32,7 @@ dependencies:
   leaf_architecture:
     git:
       url: https://github.com/leafworks-team/leaf-architecture.git
-      ref: v3.0.0
+      ref: v3.0.1
 ```
 
 저장소 이름은 `leaf-architecture`이지만 Dart 패키지 이름은 `leaf_architecture`입니다. Dart 패키지 이름에는 하이픈을 사용할 수 없어 import 경로는 `package:leaf_architecture/...`를 유지합니다. 기존 `leaf_architecture` 저장소 URL도 새 주소로 리다이렉트됩니다.
@@ -85,7 +85,7 @@ API 파일은 `network.dart`만 import하면 됩니다. `retrofit`, `dio`, `DioC
 
 ```yaml
 dev_dependencies:
-  build_runner: ">=2.16.2 <2.17.0"
+  build_runner: ^2.17.1
   retrofit_generator: ^10.3.3
 ```
 

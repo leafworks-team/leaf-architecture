@@ -32,7 +32,7 @@ dependencies:
   leaf_architecture:
     git:
       url: https://github.com/leafworks-team/leaf-architecture.git
-      ref: v3.0.0
+      ref: v3.0.1
 ```
 
 The repository is named `leaf-architecture`, but the Dart package is `leaf_architecture`: package names cannot contain hyphens, so imports stay `package:leaf_architecture/...`. The old `leaf_architecture` URL redirects.
@@ -85,7 +85,7 @@ An API file imports only `network.dart`, which carries `retrofit`, `dio`, `DioCl
 
 ```yaml
 dev_dependencies:
-  build_runner: ">=2.16.2 <2.17.0"
+  build_runner: ^2.17.1
   retrofit_generator: ^10.3.3
 ```
 

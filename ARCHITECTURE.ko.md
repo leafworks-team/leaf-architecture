@@ -318,16 +318,15 @@ Future<void> main() async {
 
 ```yaml
 dev_dependencies:
-  build_runner: ">=2.16.2 <2.17.0"
+  build_runner: ^2.17.1
   freezed: ^4.0.3
   json_serializable: ^6.15.2
   retrofit_generator: ^10.3.3
-  riverpod_generator: ^4.0.9
+  riverpod_generator: ^4.0.10
 ```
 
 - `dart run build_runner build`로 코드를 생성합니다.
-- `build_runner`는 당분간 2.17 미만으로 유지합니다. 2.17은 `build` 5를 요구하는데 `riverpod_generator`가 아직 지원하지 않기 때문입니다.
-- `build_runner`는 2.16.2 이상을 사용합니다. 최신 `freezed`가 `analyzer` 14.7을 가져오면 2.16.1에서는 컴파일되지 않습니다.
+- `riverpod_generator` 4.0.10부터 `build` 5를 지원하므로 `build_runner` 2.17.1 이상을 사용할 수 있습니다.
 - 중첩된 모델이 있다면 `build.yaml`에서 `json_serializable`의 `explicit_to_json: true`를 활성화합니다.
 - `analysis_options.yaml`에 `formatter: page_width: 120`을 설정합니다. 기본값(80)에서는 포매터가 한 줄 `if` 문을 줄바꿈해 `curly_braces_in_flow_control_structures` 린트에 걸릴 수 있습니다.
 - 생성된 파일의 커밋 여부는 프로젝트별로 결정합니다. 커밋해 두면 저장소를 새로 클론했을 때 별도 코드 생성 없이 바로 빌드할 수 있습니다.
